@@ -1,0 +1,36 @@
+name: Update Weekly Welfare Menu
+
+on:
+  schedule:
+    # 매주 일요일 20:10 UTC = 한국시간(KST) 매주 월요일 05:10
+    - cron: '10 20 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scrape-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Python 환경 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 필수 라이브러리 설치
+        run: pip install requests beautifulsoup4
+
+      - name: 최신 식단 수집 실행
+        run: python fetch_menu.py
+
+      - name: 변경된 menu.json 커밋 및 푸시
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add menu.json
+          git diff --quiet && git diff --staged --quiet || git commit -m "Update weekly menu JSON"
+          git push

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>서울시각장애인복지관 이주의 식단</title>
+  <style>
+    :root {
+      --bg-color: #ffffff;
+      --text-color: #111111;
+      --card-bg: #f4f6f8;
+      --accent-color: #0044cc;
+      --today-border: #0044cc;
+      --font-scale: 1;
+    }
+
+    body.high-contrast {
+      --bg-color: #000000;
+      --text-color: #ffff00;
+      --card-bg: #1a1a1a;
+      --accent-color: #00ffff;
+      --today-border: #ffff00;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      font-size: calc(18px * var(--font-scale));
+      line-height: 1.6;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    header {
+      border-bottom: 2px solid var(--text-color);
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 1.5em;
+      margin: 0 0 8px 0;
+    }
+
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    button {
+      font-size: 0.95em;
+      padding: 8px 14px;
+      border: 2px solid var(--text-color);
+      background: var(--bg-color);
+      color: var(--text-color);
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    button:focus {
+      outline: 3px solid var(--accent-color);
+      outline-offset: 2px;
+    }
+
+    section.day-card {
+      background: var(--card-bg);
+      padding: 16px 20px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      border-left: 6px solid transparent;
+    }
+
+    section.day-card.today {
+      border-left-color: var(--today-border);
+      border: 2px solid var(--today-border);
+    }
+
+    h2 {
+      font-size: 1.25em;
+      margin: 0 0 8px 0;
+    }
+
+    ul {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 4px;
+    }
+
+    .info-box {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--text-color);
+      font-size: 0.9em;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="page-title">이주의 식단 불러오는 중...</h1>
+    <p id="updated-time" aria-live="polite"></p>
+    <div class="controls" role="region" aria-label="화면 보기 설정">
+      <button type="button" id="toggle-contrast">고대비 화면 전환</button>
+      <button type="button" id="font-up">글자 크게</button>
+      <button type="button" id="font-reset">글자 기본크기</button>
+    </div>
+  </header>
+
+  <main id="menu-container" tabindex="-1">
+    <p>식단 데이터를 불러오고 있습니다.</p>
+  </main>
+
+  <footer class="info-box">
+    <h2>식당 이용 안내</h2>
+    <ul>
+      <li>식사권 가격: 1인 4,000원 (1층 안내실 구매, 1회 최대 5매)</li>
+      <li>참여자는 빈자리에 앉으시면 직원이 배식해 드립니다.</li>
+    </ul>
+    <p><a id="origin-link" href="https://bokji.or.kr/board/board_list?code=menu" target="_blank" rel="noopener">복지관 홈페이지 원문 보기</a></p>
+  </footer>
+
+  <script>
+    let fontScale = 1;
+    document.getElementById("toggle-contrast").addEventListener("click", () => {
+      document.body.classList.toggle("high-contrast");
+    });
+    document.getElementById("font-up").addEventListener("click", () => {
+      fontScale = Math.min(fontScale + 0.15, 1.75);
+      document.documentElement.style.setProperty("--font-scale", fontScale);
+    });
+    document.getElementById("font-reset").addEventListener("click", () => {
+      fontScale = 1;
+      document.documentElement.style.setProperty("--font-scale", fontScale);
+    });
+
+    const dayNames = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+    const todayName = dayNames[new Date().getDay()];
+
+    async function loadMenu() {
+      try {
+        const res = await fetch(`./menu.json?t=${Date.now()}`);
+        const data = await res.json();
+
+        document.getElementById("page-title").textContent = data.title || "서울시각장애인복지관 이주의 식단";
+        document.getElementById("updated-time").textContent = `최근 업데이트: ${data.updated_at}`;
+        if (data.source_url) {
+          document.getElementById("origin-link").href = data.source_url;
+        }
+
+        const container = document.getElementById("menu-container");
+        container.innerHTML = "";
+
+        const order = ["월요일", "화요일", "수요일", "목요일", "금요일"];
+        const sortedDays = order.includes(todayName)
+          ? [todayName, ...order.filter(d => d !== todayName)]
+          : order;
+
+        sortedDays.forEach(day => {
+          const items = (data.days && data.days[day]) || [];
+          const isToday = day === todayName;
+
+          const section = document.createElement("section");
+          section.className = isToday ? "day-card today" : "day-card";
+          if (isToday) section.setAttribute("aria-current", "date");
+
+          const heading = document.createElement("h2");
+          heading.textContent = isToday ? `[오늘] ${day} 식단` : `${day} 식단`;
+          section.appendChild(heading);
+
+          if (items.length > 0) {
+            const ul = document.createElement("ul");
+            items.forEach(item => {
+              const li = document.createElement("li");
+              li.textContent = item;
+              ul.appendChild(li);
+            });
+            section.appendChild(ul);
+          } else {
+            const p = document.createElement("p");
+            p.textContent = "등록된 텍스트 식단이 없거나 휴관일입니다. 하단 원문 보기를 확인해 주세요.";
+            section.appendChild(p);
+          }
+
+          container.appendChild(section);
+        });
+      } catch (err) {
+        document.getElementById("menu-container").innerHTML =
+          "<p>식단 정보를 불러오는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.</p>";
+      }
+    }
+
+    loadMenu();
+  </script>
+</body>
+</html>

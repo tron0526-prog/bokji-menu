@@ -35,30 +35,39 @@ def fetch_latest_menu():
     prev_no = get_previous_no()
     soup = BeautifulSoup(res.text, "html.parser")
 
-    # HTML 내 모든 no=숫자 링크 수집
-    candidates = []
+    found_nos = set()
+
+    # 1) a 태그 href에서 no=숫자 추출
     for a in soup.find_all("a", href=True):
-        m = re.search(r"(board_view\?code=menu&no=(\d+))", a["href"])
+        m = re.search(r"[?&]no=(\d+)", a["href"])
         if m:
-            candidates.append((int(m.group(2)), urljoin(BASE_URL, a["href"])))
+            found_nos.add(int(m.group(1)))
 
-    # HTML 태그에 직접 안 잡힐 경우 원문 텍스트/속성에서도 no=숫자 탐색
-    if not candidates:
-        for num_str in re.findall(r"board_view\?code=menu&no=(\d+)", res.text):
-            num = int(num_str)
-            candidates.append((num, f"{BASE_URL}/board/board_view?code=menu&no={num}"))
+    # 2) onclick이나 일반 HTML 소스 내 board_view / no= 패턴 추출
+    for m in re.finditer(r"board_view\?code=menu&no=(\d+)", res.text):
+        found_nos.add(int(m.group(1)))
 
-    post_url = None
-    if candidates:
-        # 가장 큰 게시물 번호 선택
-        candidates.sort(key=lambda x: x[0], reverse=True)
-        post_url = candidates[0][1]
+    # 목록에 no가 적힌 태그/속성이 있는 경우 보조 수집
+    for el in soup.find_all(attrs={"data-no": True}):
+        if str(el["data-no"]).isdigit():
+            found_nos.add(int(el["data-no"]))
+
+    target_no = None
+    if found_nos:
+        if prev_no is not None:
+            newer = sorted(n for n in found_nos if n > prev_no)
+            # 이전 번호보다 큰 새 글 번호가 있으면 그중 가장 이른 새 글(또는 최신 글) 선택
+            target_no = newer[0] if newer else max(found_nos)
+        else:
+            target_no = max(found_nos)
     elif prev_no is not None:
-        # 목록에서 못 찾았을 때만 이전 번호 + 1로 시도
-        post_url = f"{BASE_URL}/board/board_view?code=menu&no={prev_no + 1}"
+        # 목록 HTML에서 번호를 전혀 못 읽었을 때 이전 번호 + 1 시도
+        target_no = prev_no + 1
 
-    if not post_url:
+    if target_no is None:
         raise ValueError("최신 주간식단표 번호를 찾을 수 없습니다.")
+
+    post_url = f"{BASE_URL}/board/board_view?code=menu&no={target_no}"
 
     post_res = requests.get(post_url, headers=headers, timeout=15)
     post_res.raise_for_status()
